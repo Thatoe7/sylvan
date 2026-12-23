@@ -1,0 +1,323 @@
+@import "tailwindcss";
+@source "./";
+
+@theme {
+  /* Festive Christmas ruby-crimson & champagne-gold stage palette */
+  --color-bg: #470710;
+  --color-fg: #fdf7ec;
+  --color-muted: #ecd4c8;
+  --color-gold: #e2be79;
+  --color-gold-bright: #f5dba1;
+  --color-ink: #24070d;
+  --color-line: #7a2632;
+  --color-crimson: #8a0e1e;
+
+  /* Heirloom warm cotton stationery palette */
+  --color-paper: #f9f2e6;
+  --color-paper-deep: #f0e5d1;
+  --color-paper-ink: #241a15;
+  --color-paper-muted: #705b46;
+  --color-paper-accent: #681323;
+  --color-paper-gold: #b48a4a;
+
+  /* Typography */
+  --font-display: "Cormorant Garamond", "Noto Serif Myanmar", Georgia, serif;
+  --font-myanmar: "Noto Serif Myanmar", "Padauk", "Myanmar Text", Georgia, serif;
+  --font-sans: "Outfit", "Noto Serif Myanmar", system-ui, sans-serif;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html,
+  body {
+    height: 100%;
+    background: var(--color-bg);
+    color: var(--color-fg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    line-height: 1.6;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-gold) 45%, transparent);
+    color: var(--color-ink);
+  }
+}
+
+@utility safe-pt {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+@utility safe-pb {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@utility tracking-brand {
+  letter-spacing: 0.28em;
+}
+
+@utility room-scrim {
+  background:
+    radial-gradient(
+      ellipse 72% 54% at 50% 48%,
+      color-mix(in srgb, #ffccd2 8%, transparent) 0%,
+      transparent 66%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-bg) 28%, transparent) 0%,
+      color-mix(in srgb, var(--color-bg) 4%, transparent) 22%,
+      color-mix(in srgb, var(--color-bg) 8%, transparent) 66%,
+      color-mix(in srgb, var(--color-bg) 74%, transparent) 100%
+    );
+}
+
+@utility glass-panel {
+  background: color-mix(in srgb, #2e040b 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-gold) 34%, transparent);
+  box-shadow: 0 22px 60px color-mix(in srgb, #1c0206 72%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+@utility glass-pill {
+  background: color-mix(in srgb, #2e040b 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-gold) 30%, transparent);
+  backdrop-filter: blur(16px);
+}
+
+@utility btn-gold {
+  display: inline-flex;
+  min-height: 3.25rem;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--color-gold-bright) 0%, var(--color-gold) 100%);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow:
+    0 10px 30px color-mix(in srgb, #1a0206 42%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 55%, transparent);
+  transition: transform 160ms ease-out, filter 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+@utility btn-ghost {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  padding-inline: 1rem;
+  color: var(--color-fg);
+  font-size: 0.88rem;
+  transition: background-color 160ms ease-out, transform 160ms ease-out, border-color 160ms ease-out;
+}
+
+.btn-gold:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 14px 36px color-mix(in srgb, #1a0206 50%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 65%, transparent);
+}
+
+.btn-gold:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-ghost:active {
+  transform: scale(0.97);
+}
+
+/* Tactile Heirloom Cotton Stationery */
+.letter-shell {
+  max-height: 90dvh;
+}
+
+.letter-prose {
+  font-size: 0.98rem;
+  line-height: 2.1;
+}
+
+@media (min-width: 640px) {
+  .letter-prose {
+    font-size: 1.04rem;
+    line-height: 2.12;
+  }
+}
+
+.letter-poem-text {
+  font-size: 0.96rem;
+  line-height: 2.05;
+}
+
+@media (min-width: 640px) {
+  .letter-poem-text {
+    font-size: 1.02rem;
+  }
+}
+
+.brand-sub-text {
+  font-size: 0.68rem;
+}
+
+.heirloom-paper {
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--color-paper) 100%, transparent), transparent 65%),
+    linear-gradient(180deg, var(--color-paper) 0%, var(--color-paper-deep) 100%);
+  color: var(--color-paper-ink);
+  box-shadow:
+    0 32px 90px color-mix(in srgb, #1d0207 78%, transparent),
+    0 6px 24px color-mix(in srgb, #1d0207 52%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 70%, transparent);
+}
+
+.heirloom-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--color-paper-gold) 11%, transparent) 1px, transparent 1px),
+    radial-gradient(color-mix(in srgb, var(--color-paper-muted) 6%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px, 13px 13px;
+  background-position: 0 0, 7px 9px;
+  opacity: 0.55;
+}
+
+.fold-crease {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-paper-muted) 16%, transparent) 18%,
+    color-mix(in srgb, var(--color-paper-muted) 22%, transparent) 50%,
+    color-mix(in srgb, var(--color-paper-muted) 16%, transparent) 82%,
+    transparent 100%
+  );
+  box-shadow: 0 1px 0 color-mix(in srgb, #ffffff 55%, transparent);
+}
+
+.wax-emblem {
+  background:
+    radial-gradient(circle at 36% 32%, color-mix(in srgb, #c43044 85%, transparent) 0%, var(--color-crimson) 55%, #510915 100%);
+  box-shadow:
+    0 6px 14px color-mix(in srgb, var(--color-paper-ink) 32%, transparent),
+    inset 0 2px 3px color-mix(in srgb, #f5b8c2 35%, transparent),
+    inset 0 -3px 5px color-mix(in srgb, #2e060c 60%, transparent);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes letter-unfold-settle {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) rotateX(22deg) scale(0.92) translateY(28px);
+  }
+  58% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(-2.5deg) scale(1.006) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(0deg) scale(1) translateY(0);
+  }
+}
+
+@keyframes top-panel-unfold {
+  0% {
+    transform: perspective(1200px) rotateX(-46deg);
+    opacity: 0.45;
+  }
+  100% {
+    transform: perspective(1200px) rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes bottom-panel-unfold {
+  0% {
+    transform: perspective(1200px) rotateX(46deg);
+    opacity: 0.45;
+  }
+  100% {
+    transform: perspective(1200px) rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+.rise {
+  animation: rise-in 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.letter-unfold {
+  animation: letter-unfold-settle 820ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.letter-panel-top {
+  transform-origin: bottom center;
+  animation: top-panel-unfold 760ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+
+.letter-panel-bottom {
+  transform-origin: top center;
+  animation: bottom-panel-unfold 780ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.letter-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.letter-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.letter-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-paper-gold) 38%, transparent);
+  border-radius: 999px;
+}
+
+.veil {
+  transition: opacity 720ms ease;
+}
+
+.veil-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .letter-unfold,
+  .letter-panel-top,
+  .letter-panel-bottom {
+    animation: none;
+  }
+
+  .veil {
+    transition: none;
+  }
+}

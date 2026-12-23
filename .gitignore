@@ -1,0 +1,24 @@
+# Dependencies & build outputs
+node_modules/
+.node_modules.lock
+dist/
+dist-pages/
+.vercel/
+.tanstack/
+.nitro/
+.output/
+
+# Local environment & logs
+.env
+.env.*
+*.log
+/tmp/
+
+# Local tooling, QA captures & personal reference screenshots
+.grok/
+screenshots/
+artifacts/
+attachments/
+Screenshot_*.png
+AGENTS.md
+startup.sh
