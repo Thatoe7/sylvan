@@ -20,6 +20,7 @@ export type GiftPhase = "idle" | "untying" | "opening" | "unfolding" | "reading"
 export type GiftStageProps = {
   phase: GiftPhase;
   reduced: boolean;
+  zoomStepSignal?: { seq: number; delta: number };
   onPhaseAdvance: (next: GiftPhase) => void;
   onBoxClick: () => void;
   onReady: () => void;
@@ -494,7 +495,13 @@ function useFoldedLetterTextures() {
  * Clean Luxury Ivory Woven-Linen Square Christmas Box + Plush Crimson Velvet Bow +
  * Frosted Pinecone / Pine Sprigs / Holly Berries + Interior 3D Khwar Nyo Pan Trio + 3D Tri-Fold Letter.
  */
-function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omit<GiftStageProps, "onReady">) {
+function LuxuryChristmasGift({
+  phase,
+  reduced,
+  zoomStepSignal,
+  onPhaseAdvance,
+  onBoxClick,
+}: Omit<GiftStageProps, "onReady">) {
   const { gl, camera, size } = useThree();
   const { letterTex, coverTex } = useFoldedLetterTextures();
 
@@ -695,19 +702,40 @@ function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omi
   const letterBottomFlapRef = useRef<THREE.Group>(null);
   const dustIntensityRef = useRef(0);
 
-  // Iconic 3/4 corner angle matching the reference box (-0.72 rad)
+  // Iconic 3/4 corner angle + smooth spring-damped zoom & multi-touch state
   const orbitRef = useRef({
     yaw: -0.72,
     pitch: 0,
+    targetPitch: 0,
     yawVel: 0,
     zoom: 1,
+    targetZoom: 1,
+    smoothLookY: 0.16,
     dragging: false,
+    pinching: false,
+    wasPinching: false,
+    primaryId: -1,
     moved: false,
     lastX: 0,
     lastY: 0,
     downX: 0,
     downY: 0,
+    pinchDist: 0,
+    lastTapMs: 0,
   });
+
+  // Respond smoothly to on-screen +/- zoom pills in Inspect mode
+  useEffect(() => {
+    if (!zoomStepSignal || zoomStepSignal.seq === 0) return;
+    if (phase !== "inspecting" && phase !== "idle") return;
+    const minZ = phase === "inspecting" ? 0.42 : 0.72;
+    const maxZ = 1.35;
+    orbitRef.current.targetZoom = THREE.MathUtils.clamp(
+      orbitRef.current.targetZoom + zoomStepSignal.delta,
+      minZ,
+      maxZ,
+    );
+  }, [zoomStepSignal, phase]);
 
   const clockRef = useRef({
     stageStartMs: 0,
@@ -727,9 +755,12 @@ function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omi
       clockRef.current.inspect = 0;
       clockRef.current.phaseNotified = "";
       orbitRef.current.zoom = 1;
+      orbitRef.current.targetZoom = 1;
+      orbitRef.current.targetPitch = 0;
     } else if (phase === "untying") {
       clockRef.current.untie = 0;
       clockRef.current.phaseNotified = "";
+      orbitRef.current.targetZoom = 1;
     } else if (phase === "opening") {
       clockRef.current.untie = 1;
       clockRef.current.open = 0;
@@ -743,62 +774,174 @@ function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omi
       clockRef.current.untie = 1;
       clockRef.current.open = 1;
       clockRef.current.unfold = 1;
+      if (phase === "inspecting") {
+        orbitRef.current.targetZoom = 1;
+        orbitRef.current.targetPitch = 0;
+      }
     }
   }, [phase]);
 
-  // Pointer drag / orbit / zoom listeners directly on WebGL canvas
+  // Multi-touch 1-finger orbit + silky 2-finger pinch-to-zoom + wheel + double-tap close-up
   useEffect(() => {
     const el = gl.domElement;
     el.style.touchAction = "none";
+    const activePointers = new Map<number, { x: number; y: number }>();
+
+    const zoomBounds = () => (phase === "inspecting" ? { min: 0.42, max: 1.38 } : { min: 0.72, max: 1.32 });
+
+    const twoFingerDist = () => {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    };
 
     const onDown = (e: PointerEvent) => {
-      orbitRef.current.dragging = true;
-      orbitRef.current.moved = false;
-      orbitRef.current.lastX = e.clientX;
-      orbitRef.current.lastY = e.clientY;
-      orbitRef.current.downX = e.clientX;
-      orbitRef.current.downY = e.clientY;
-      el.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic or detached pointer events may decline capture
+      }
+
+      const orb = orbitRef.current;
+      if (activePointers.size === 1) {
+        orb.dragging = true;
+        orb.pinching = false;
+        orb.wasPinching = false;
+        orb.primaryId = e.pointerId;
+        orb.moved = false;
+        orb.lastX = e.clientX;
+        orb.lastY = e.clientY;
+        orb.downX = e.clientX;
+        orb.downY = e.clientY;
+      } else if (activePointers.size >= 2) {
+        orb.pinching = true;
+        orb.wasPinching = true;
+        orb.dragging = false;
+        orb.moved = true;
+        orb.yawVel = 0;
+        orb.pinchDist = twoFingerDist();
+      }
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!orbitRef.current.dragging) return;
-      const dx = e.clientX - orbitRef.current.lastX;
-      const dy = e.clientY - orbitRef.current.lastY;
-      orbitRef.current.lastX = e.clientX;
-      orbitRef.current.lastY = e.clientY;
-      if (Math.hypot(e.clientX - orbitRef.current.downX, e.clientY - orbitRef.current.downY) > 6) {
-        orbitRef.current.moved = true;
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      const orb = orbitRef.current;
+
+      // 2-finger pinch-to-zoom (never competes with 1-finger spin!)
+      if (activePointers.size >= 2) {
+        const currDist = twoFingerDist();
+        if (orb.pinchDist > 10 && currDist > 10 && (phase === "idle" || phase === "inspecting")) {
+          const { min, max } = zoomBounds();
+          // Smooth clamped step per event avoids erratic spikes on high-jitter touch digitizers
+          const rawRatio = orb.pinchDist / currDist;
+          const clampedRatio = THREE.MathUtils.clamp(rawRatio, 0.82, 1.22);
+          orb.targetZoom = THREE.MathUtils.clamp(orb.targetZoom * clampedRatio, min, max);
+        }
+        orb.pinchDist = currDist;
+        return;
       }
-      orbitRef.current.yaw += dx * 0.0078;
-      orbitRef.current.yawVel = dx * 0.19;
-      orbitRef.current.pitch = THREE.MathUtils.clamp(orbitRef.current.pitch + dy * 0.0042, -0.35, 0.42);
+
+      // 1-finger orbit & gentle vertical tilt (scaled gently when zoomed close into the flower)
+      if (!orb.dragging || e.pointerId !== orb.primaryId) return;
+      const dx = e.clientX - orb.lastX;
+      const dy = e.clientY - orb.lastY;
+      orb.lastX = e.clientX;
+      orb.lastY = e.clientY;
+
+      if (Math.hypot(e.clientX - orb.downX, e.clientY - orb.downY) > 7) {
+        orb.moved = true;
+      }
+
+      const precision = 0.52 + 0.48 * clamp01(orb.zoom);
+      orb.yaw += dx * 0.0074 * precision;
+      orb.yawVel = dx * 0.16 * precision;
+      orb.targetPitch = THREE.MathUtils.clamp(orb.targetPitch + dy * 0.004 * precision, -0.34, 0.44);
     };
 
     const onUp = (e: PointerEvent) => {
-      const wasClick = orbitRef.current.dragging && !orbitRef.current.moved;
-      orbitRef.current.dragging = false;
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      if (wasClick) onBoxClick();
+      activePointers.delete(e.pointerId);
+      try {
+        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+
+      const orb = orbitRef.current;
+
+      // Clean 2-finger -> 1-finger handoff: re-anchor remaining finger so zero jump happens!
+      if (activePointers.size === 1) {
+        const [remainId, remainPos] = Array.from(activePointers.entries())[0];
+        orb.pinching = false;
+        orb.dragging = true;
+        orb.primaryId = remainId;
+        orb.lastX = remainPos.x;
+        orb.lastY = remainPos.y;
+        orb.moved = true;
+        orb.yawVel = 0;
+        return;
+      }
+
+      if (activePointers.size === 0) {
+        const isCleanTap = orb.dragging && !orb.moved && !orb.wasPinching;
+        orb.dragging = false;
+        orb.pinching = false;
+        orb.primaryId = -1;
+        orb.pinchDist = 0;
+
+        if (isCleanTap) {
+          if (phase === "idle") {
+            onBoxClick();
+          } else if (phase === "inspecting") {
+            const now = performance.now();
+            if (now - orb.lastTapMs < 320) {
+              // Double-tap smoothly toggles intimate Khwar Nyo Pan macro view
+              orb.targetZoom = orb.targetZoom < 0.7 ? 1.0 : 0.52;
+              orb.lastTapMs = 0;
+            } else {
+              orb.lastTapMs = now;
+            }
+          }
+        }
+        orb.wasPinching = false;
+      }
     };
 
     const onWheel = (e: WheelEvent) => {
       if (phase !== "idle" && phase !== "inspecting") return;
       e.preventDefault();
-      orbitRef.current.zoom = THREE.MathUtils.clamp(orbitRef.current.zoom + e.deltaY * 0.0007, 0.72, 1.32);
+      const { min, max } = zoomBounds();
+      const factor = Math.exp(e.deltaY * 0.0011);
+      orbitRef.current.targetZoom = THREE.MathUtils.clamp(orbitRef.current.targetZoom * factor, min, max);
     };
+
+    // Prevent native iOS Safari / Android Chrome page pinch-zoom over the 3D canvas
+    const preventNativePinch = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+    const preventGesture = (e: Event) => e.preventDefault();
 
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onUp);
     el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("touchstart", preventNativePinch, { passive: false });
+    el.addEventListener("touchmove", preventNativePinch, { passive: false });
+    el.addEventListener("gesturestart", preventGesture, { passive: false });
+    el.addEventListener("gesturechange", preventGesture, { passive: false });
     return () => {
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
       el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", preventNativePinch);
+      el.removeEventListener("touchmove", preventNativePinch);
+      el.removeEventListener("gesturestart", preventGesture);
+      el.removeEventListener("gesturechange", preventGesture);
     };
   }, [gl, onBoxClick, phase]);
 
@@ -842,30 +985,42 @@ function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omi
     const inspectP = c.inspect;
 
     const dbg = window as unknown as {
-      __giftState?: { phase: GiftPhase; untie: number; open: number; unfold: number; inspect: number };
+      __giftState?: {
+        phase: GiftPhase;
+        untie: number;
+        open: number;
+        unfold: number;
+        inspect: number;
+        zoom: number;
+      };
     };
-    dbg.__giftState = { phase, untie: untieP, open: openP, unfold: unfoldP, inspect: inspectP };
+    dbg.__giftState = { phase, untie: untieP, open: openP, unfold: unfoldP, inspect: inspectP, zoom: orb.zoom };
 
-    // Turntable subtle gentle sway around the iconic 3/4 corner angle when idle, freely draggable anytime
-    if (!orb.dragging) {
+    // Frame-rate-independent smooth damping for zoom & vertical tilt (silky on 60Hz & 120Hz phones)
+    orb.zoom = reduced ? orb.targetZoom : THREE.MathUtils.damp(orb.zoom, orb.targetZoom, 9.5, dt);
+    orb.pitch = reduced ? orb.targetPitch : THREE.MathUtils.damp(orb.pitch, orb.targetPitch, 9.0, dt);
+
+    // Turntable gentle spin & damping (pauses cleanly while dragging or pinching)
+    if (!orb.dragging && !orb.pinching) {
       if (phase === "idle") {
         orb.yawVel *= Math.exp(-2.8 * dt);
         orb.yaw += orb.yawVel * dt + (reduced ? 0 : dt * 0.085);
-        orb.pitch = THREE.MathUtils.damp(orb.pitch, 0, 2.5, dt);
+        orb.targetPitch = THREE.MathUtils.damp(orb.targetPitch, 0, 2.5, dt);
       } else if (phase === "untying") {
         orb.yaw = THREE.MathUtils.damp(orb.yaw, -0.72, 3.2, dt);
-        orb.pitch = THREE.MathUtils.damp(orb.pitch, 0.04, 3.2, dt);
+        orb.targetPitch = THREE.MathUtils.damp(orb.targetPitch, 0.04, 3.2, dt);
         orb.yawVel = 0;
       } else if (phase === "opening") {
-        // Swing smoothly toward front-facing 3/4 view as the lid hinges backward
         orb.yaw = THREE.MathUtils.damp(orb.yaw, -0.24, 2.6, dt);
-        orb.pitch = THREE.MathUtils.damp(orb.pitch, 0.08, 2.8, dt);
+        orb.targetPitch = THREE.MathUtils.damp(orb.targetPitch, 0.08, 2.8, dt);
       } else if (phase === "unfolding" || phase === "reading") {
         orb.yaw = THREE.MathUtils.damp(orb.yaw, -0.06, 3.4, dt);
-        orb.pitch = THREE.MathUtils.damp(orb.pitch, 0, 3.4, dt);
+        orb.targetPitch = THREE.MathUtils.damp(orb.targetPitch, 0, 3.4, dt);
       } else if (phase === "inspecting") {
-        orb.yawVel *= Math.exp(-3.0 * dt);
-        orb.yaw += orb.yawVel * dt + (reduced ? 0 : dt * 0.06);
+        orb.yawVel *= Math.exp(-3.4 * dt);
+        // Slow down auto-drift smoothly when zoomed close onto the Khwar Nyo Pan blossoms
+        const idleSpin = reduced ? 0 : 0.055 * clamp01((orb.zoom - 0.5) / 0.5);
+        orb.yaw += orb.yawVel * dt + dt * idleSpin;
       }
     }
 
@@ -875,7 +1030,7 @@ function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omi
       turntableRef.current.position.y = hover;
     }
 
-    // Responsive camera framing leaving clean headroom below the pine garland & above bottom UI
+    // Responsive camera framing; when zooming into the flower in inspect mode, focus glides cleanly onto the blooms!
     const isPortrait = size.width < 640 || size.height > size.width * 1.15;
     const baseZ = isPortrait ? 5.95 : 4.58;
     let camY = isPortrait ? 1.72 : 1.56;
@@ -899,19 +1054,33 @@ function LuxuryChristmasGift({ phase, reduced, onPhaseAdvance, onBoxClick }: Omi
       camZ = baseZ * 0.98;
       lookY = 0.56;
     } else if (phase === "inspecting") {
-      camY = (isPortrait ? 1.76 : 1.58) + orb.pitch * 1.35;
+      // Smoothly lift camera target up to the Khwar Nyo Pan blossoms (y ≈ 0.94) as user zooms in closer!
+      const closeFactor = smooth((1.0 - orb.zoom) / 0.58);
+      const baseLook = isPortrait ? 0.38 : 0.42;
+      const flowerLook = 0.94;
+      lookY = THREE.MathUtils.lerp(baseLook, flowerLook, closeFactor);
+
+      const baseCamY = isPortrait ? 1.76 : 1.58;
+      const flowerCamY = isPortrait ? 1.48 : 1.38;
+      camY = THREE.MathUtils.lerp(baseCamY, flowerCamY, closeFactor) + orb.pitch * (1.28 - closeFactor * 0.48);
       camZ = (isPortrait ? 4.25 : 3.26) * orb.zoom;
-      lookY = isPortrait ? 0.38 : 0.42;
     } else {
       camY += orb.pitch * 1.15;
       camZ *= orb.zoom;
     }
 
-    const camDamp = reduced ? 1 : 0.075;
-    camera.position.x = THREE.MathUtils.lerp(camera.position.x, 0, camDamp);
-    camera.position.y = THREE.MathUtils.lerp(camera.position.y, camY, camDamp);
-    camera.position.z = THREE.MathUtils.lerp(camera.position.z, camZ, camDamp);
-    camera.lookAt(0, lookY, 0);
+    // Frame-rate-independent damped camera tracking (zero stutter across 60Hz/90Hz/120Hz displays)
+    const camLambda = phase === "inspecting" ? 8.5 : 5.2;
+    if (reduced) {
+      camera.position.set(0, camY, camZ);
+      orb.smoothLookY = lookY;
+    } else {
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, 0, camLambda, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, camY, camLambda, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, camZ, camLambda, dt);
+      orb.smoothLookY = THREE.MathUtils.damp(orb.smoothLookY, lookY, camLambda, dt);
+    }
+    camera.lookAt(0, orb.smoothLookY, 0);
 
     // STAGE 1 — Plush Crimson Velvet Ribbon (ဖဲကြိုး) Untying Choreography
     const topperLift = smooth(untieP / 0.34);
@@ -1392,6 +1561,7 @@ function SceneContent(props: GiftStageProps) {
       <LuxuryChristmasGift
         phase={props.phase}
         reduced={props.reduced}
+        zoomStepSignal={props.zoomStepSignal}
         onPhaseAdvance={props.onPhaseAdvance}
         onBoxClick={props.onBoxClick}
       />

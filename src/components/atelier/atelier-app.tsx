@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { BookOpen, Gift, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { BookOpen, Gift, RotateCcw, Volume2, VolumeX, ZoomIn, ZoomOut } from "lucide-react";
 import { assetUrl } from "./asset-url";
 import {
   playCloseWrap,
@@ -27,6 +27,11 @@ export function AtelierApp() {
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
   const [reduced, setReduced] = useState(false);
+  const [zoomStepSignal, setZoomStepSignal] = useState({ seq: 0, delta: 0 });
+
+  const nudgeZoom = useCallback((delta: number) => {
+    setZoomStepSignal((prev) => ({ seq: prev.seq + 1, delta }));
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -99,6 +104,7 @@ export function AtelierApp() {
             <GiftStage
               phase={phase}
               reduced={reduced}
+              zoomStepSignal={zoomStepSignal}
               onPhaseAdvance={handlePhaseAdvance}
               onBoxClick={handleBoxClick}
               onReady={onReady}
@@ -126,19 +132,42 @@ export function AtelierApp() {
               </p>
             </div>
 
-            <button
-              type="button"
-              className="glass-pill pointer-events-auto flex size-11 items-center justify-center rounded-full text-fg transition-colors hover:border-gold/50"
-              aria-label={sound ? "အသံပိတ်မယ်" : "အသံဖွင့်မယ်"}
-              aria-pressed={sound}
-              onClick={() => setSound((v) => !v)}
-            >
-              {sound ? (
-                <Volume2 className="size-5" strokeWidth={1.5} />
-              ) : (
-                <VolumeX className="size-5 text-muted" strokeWidth={1.5} />
-              )}
-            </button>
+            <div className="pointer-events-auto flex flex-col items-end gap-2">
+              <button
+                type="button"
+                className="glass-pill flex size-11 items-center justify-center rounded-full text-fg transition-colors hover:border-gold/50"
+                aria-label={sound ? "အသံပိတ်မယ်" : "အသံဖွင့်မယ်"}
+                aria-pressed={sound}
+                onClick={() => setSound((v) => !v)}
+              >
+                {sound ? (
+                  <Volume2 className="size-5" strokeWidth={1.5} />
+                ) : (
+                  <VolumeX className="size-5 text-muted" strokeWidth={1.5} />
+                )}
+              </button>
+
+              {phase === "inspecting" ? (
+                <div className="rise flex flex-col gap-2">
+                  <button
+                    type="button"
+                    className="glass-pill flex size-11 items-center justify-center rounded-full text-fg transition-transform hover:border-gold/60 active:scale-95"
+                    aria-label="အနီးကပ်ကြည့်မယ်"
+                    onClick={() => nudgeZoom(-0.22)}
+                  >
+                    <ZoomIn className="size-5" strokeWidth={1.6} />
+                  </button>
+                  <button
+                    type="button"
+                    className="glass-pill flex size-11 items-center justify-center rounded-full text-fg transition-transform hover:border-gold/60 active:scale-95"
+                    aria-label="အဝေးကကြည့်မယ်"
+                    onClick={() => nudgeZoom(0.22)}
+                  >
+                    <ZoomOut className="size-5" strokeWidth={1.6} />
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
 
